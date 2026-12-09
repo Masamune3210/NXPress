@@ -167,7 +167,7 @@ func nxReport(path string, _ *titledb.Versions) (string, error) {
 	fmt.Fprintf(&out, "   %-*s%s\n", reportLabelWidth, ".nx File Size:", bytesText(wholeSize(path, info)))
 	fmt.Fprintf(&out, "   %-*s%s\n", reportLabelWidth, "Format:", fmt.Sprintf("NX %d.%d", 0, archive.MinorVersion))
 	if archive.Generation > 0 {
-		fmt.Fprintf(&out, "   %-*s%s\n", reportLabelWidth, "Edits:", fmt.Sprintf("%d (updates or DLC added or taken out)", archive.Generation))
+		fmt.Fprintf(&out, "   %-*s%s\n", reportLabelWidth, "Edits:", fmt.Sprintf("%d (metadata or content edits)", archive.Generation))
 	}
 	out.WriteString("\nWorks with:\n   Emulators that read .nx files. Installers do not take it.\n")
 	return out.String(), nil

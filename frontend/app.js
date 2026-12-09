@@ -517,7 +517,7 @@ function nupEditLine(row) {
 
 function renderNupCard(element, card, row) {
   element.innerHTML = `<div class="card-sizes"><span class="kind"></span><div class="card-bar"><div></div></div><small></small></div><ul class="nup-packages"></ul><div class="tags"></div>`;
-  // a .nx is only read: its name is not changed, and what reads it is not told yet
+  // a .nx can receive missing artwork; its name is not changed here.
   const nx = card.kind === "NX";
   if (!nx) element.querySelector(".nup-packages").before(nupNameLine(row));
   for (const name of nx ? [] : ["Eglantine", "Lichii"]) {

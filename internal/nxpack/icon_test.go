@@ -1,0 +1,136 @@
+package nxpack
+
+import (
+	"bytes"
+	"image"
+	"image/jpeg"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/dtrunk90/switch-library-manager-web/switchfs"
+)
+
+func testIcon(t *testing.T) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, image.NewRGBA(image.Rect(0, 0, 256, 256)), nil); err != nil {
+		t.Fatal(err)
+	}
+	return b.Bytes()
+}
+
+func TestSetMissingIcon(t *testing.T) {
+	for _, withMedia := range []bool{false, true} {
+		name := "without media"
+		if withMedia {
+			name = "with NACP and localized title"
+		}
+		t.Run(name, func(t *testing.T) {
+			const id = 0x0400000000010000
+			base := Snapshot{Kind: Base, Program: id, Files: files(t, map[string][]byte{"romfs/a": noise(300000, 2)})}
+			update := Snapshot{Kind: Update, Program: id, Version: 65536, Files: base.Files}
+			if withMedia {
+				base.Title = "Test Game"
+				base.Nacp = make([]byte, 0x4000)
+				copy(base.Nacp, "Test Game")
+				base.Names = map[string]string{"en-us": "Test Game"}
+			}
+			path := filepath.Join(t.TempDir(), "game.nx")
+			if _, err := Write(t.Context(), path, []Game{{ID: id, Platform: 2, Versions: []Snapshot{base, update}}}, Options{Workers: 1}, nil); err != nil {
+				t.Fatal(err)
+			}
+			old, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			before, err := switchfs.ReadNx(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			icon := testIcon(t)
+			if ok, err := SetMissingIcon(t.Context(), path, icon); err != nil || !ok {
+				t.Fatalf("set icon: %v %v", ok, err)
+			}
+			afterBytes, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(old[:slot], afterBytes[:slot]) || !bytes.Equal(old[2*slot:], afterBytes[2*slot:len(old)]) {
+				t.Fatal("previous generation was overwritten")
+			}
+			after, err := switchfs.ReadNx(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := after.Icon()
+			if err != nil || !bytes.Equal(got, icon) || after.Generation != 1 {
+				t.Fatalf("icon or generation did not read back: %v", err)
+			}
+			a, b := before.Applications[0], after.Applications[0]
+			if a.Title != b.Title || a.Names["en-us"] != b.Names["en-us"] || a.Id != b.Id || len(a.Snapshots) != len(b.Snapshots) {
+				t.Fatal("application changed")
+			}
+			wantSource := 1
+			if withMedia {
+				wantSource = a.MetadataSnapshot
+			}
+			if b.MetadataSnapshot != wantSource {
+				t.Fatalf("metadata source = %d, want %d", b.MetadataSnapshot, wantSource)
+			}
+			for i, s := range a.Snapshots {
+				if s.Identity != b.Snapshots[i].Identity {
+					t.Fatal("snapshot identity changed")
+				}
+			}
+			if err := switchfs.VerifyNx(t.Context(), path, nil); err != nil {
+				t.Fatal(err)
+			}
+			referenceCheck(t, path)
+			if ok, err := SetMissingIcon(t.Context(), path, icon); err != nil || ok {
+				t.Fatalf("second edit should skip: %v %v", ok, err)
+			}
+			repeated, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(afterBytes, repeated) {
+				t.Fatal("skip changed archive")
+			}
+			// Losing the new header must expose the untouched old generation.
+			f, err := os.OpenFile(path, os.O_RDWR, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = f.WriteAt(make([]byte, slot), slot)
+			f.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			recovered, err := switchfs.ReadNx(path)
+			if err != nil || recovered.Generation != 0 {
+				t.Fatalf("old generation not recoverable: %v", err)
+			}
+			if _, err := recovered.Icon(); err == nil {
+				t.Fatal("old generation unexpectedly has an icon")
+			}
+			// Append beyond physical EOF even when the lost slot left a tail behind.
+			if ok, err := SetMissingIcon(t.Context(), path, icon); err != nil || !ok {
+				t.Fatalf("edit after lost header: %v %v", ok, err)
+			}
+			final, err := os.ReadFile(path)
+			if err != nil || !bytes.Equal(afterBytes[2*slot:], final[2*slot:len(afterBytes)]) {
+				t.Fatal("edit overwrote an abandoned tail")
+			}
+		})
+	}
+}
+
+func TestSetMissingIconNoBlocks(t *testing.T) {
+	const id = 0x0400000000020000
+	path := filepath.Join(t.TempDir(), "empty.nx")
+	if _, err := Write(t.Context(), path, []Game{{ID: id, Platform: 2, Versions: []Snapshot{{Kind: Base, Program: id}}}}, Options{Workers: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := SetMissingIcon(t.Context(), path, testIcon(t)); err != nil || !ok {
+		t.Fatalf("empty tree: %v %v", ok, err)
+	}
+	referenceCheck(t, path)
+}

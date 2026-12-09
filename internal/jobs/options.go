@@ -74,7 +74,7 @@ type Options struct {
 	// --fix-nup-icon: each NUP given without an icon given the one of its game in titledb, or the
 	// image of --nup-icon
 	FixNupIcon bool
-	// --nup-icon: the image (PNG, JPEG, WEBP or BMP) a NUP without an icon takes, made 256×256, instead
+	// --nup-icon: the image (PNG, JPEG, WEBP or BMP) a NUP or NX without an icon takes, made 256×256, instead
 	// of the one of titledb; --no-nup-icon: titledb not looked up, the NUP left without one
 	NupIcon   string
 	NoNupIcon bool
@@ -200,7 +200,7 @@ var optionNames = []optionName{
 	{"--fat32", 0, false, false}, {"--rename", 0, true, false}, {"--keep-named", 0, false, false},
 	{"--split", 0, false, false}, {"--pack", 0, true, false}, {"--pack-games", 0, false, false},
 	{"--pack-one", 0, false, false}, {"--pack-nup", 0, false, false}, {"--pack-nx", 0, false, false}, {"--optimize", 0, false, false}, {"--rebuild", 0, false, false}, {"--pack-name", 0, true, false}, {"--nup", 0, false, false}, {"--to-nx", 0, false, false}, {"--fix-nup-meta", 0, false, false},
-	{"--fix-nup-icon", 0, false, false}, {"--nup-icon", 0, true, false}, {"--no-nup-icon", 0, false, false},
+	{"--fix-nup-icon", 0, false, false}, {"--fix-nx-icon", 0, false, false}, {"--nup-icon", 0, true, false}, {"--no-nup-icon", 0, false, false},
 	// the ones of nsz that NXPress accepts and has no use for
 	{"--long", 'L', false, true}, {"--keep", 'K', false, true}, {"--fix-padding", 'F', false, true},
 	{"--alwaysParseCnmt", 'P', false, true}, {"--rm-old-version", 'r', false, true},
@@ -432,7 +432,7 @@ func (o *Options) flag(option optionName) {
 		o.ToNx = true
 	case "--fix-nup-meta":
 		o.FixNupMeta = true
-	case "--fix-nup-icon":
+	case "--fix-nup-icon", "--fix-nx-icon":
 		o.FixNupIcon = true
 	case "--no-nup-icon":
 		o.NoNupIcon = true
@@ -776,11 +776,12 @@ Usage: nxpress [options] file or folder...
                       (level 3, or -l) where it saves a quarter, the .nx checked whole before
                       it gets its name; no keys needed. -D turns a .nx into a folder, -V
                       checks it, -i shows what it holds
-  --fix-nup-icon      give each NUP given that carries no icon the one of its game in
+  --fix-nup-icon      give each NUP or NX that carries no icon the one of its game in
                       titledb, found by its title ID (the one of the game for an update or
                       a DLC), or the image of --nup-icon, made a JPEG of 256×256: the
                       metadata of the game is written again after the end of the NUP, the
                       files and what it carried as they were, checked after
+                      For NX, --fix-nx-icon is an alias; the new media and tail are appended
   --nup-icon FILE     with --nup or --fix-nup-icon, the image (PNG, JPEG, WEBP or BMP) a NUP
                       without an icon takes, cut square at its middle and made 256×256,
                       instead of the one of titledb. Without it, a dump folder without
