@@ -123,6 +123,31 @@ func TestSetMissingIcon(t *testing.T) {
 	}
 }
 
+func TestSetMissingIconRejectsAmbiguousApplication(t *testing.T) {
+	const id = 0x0400000000010000
+	for _, games := range [][]Game{
+		{{ID: id, Platform: 2, Versions: []Snapshot{{Kind: Dlc, Addon: id+1}}}},
+		{{ID: id, Platform: 2, Versions: []Snapshot{{Kind: Base, Program: id}}},
+			{ID: id+0x2000, Platform: 2, Versions: []Snapshot{{Kind: Base, Program: id+0x2000}}}},
+	} {
+		path := filepath.Join(t.TempDir(), "game.nx")
+		if _, err := Write(t.Context(), path, games, Options{Workers: 1}, nil); err != nil {
+			t.Fatal(err)
+		}
+		before, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok, err := SetMissingIcon(t.Context(), path, testIcon(t)); err == nil || ok {
+			t.Fatalf("ambiguous source accepted: %v %v", ok, err)
+		}
+		after, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatal("rejected archive changed")
+		}
+	}
+}
+
 func TestSetMissingIconNoBlocks(t *testing.T) {
 	const id = 0x0400000000020000
 	path := filepath.Join(t.TempDir(), "empty.nx")

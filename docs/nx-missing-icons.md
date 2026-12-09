@@ -6,4 +6,4 @@ The native Go editor follows [NXFormat's append protocol](https://github.com/fab
 
 Scope: missing default icons only; existing default and localized icons are preserved. Multi-application archives need a future application selector; split archives must be joined first. Concurrent external writers are not supported. Conversion-time icon insertion and replacing existing NX icons are out of scope.
 
-Verification status: synthetic tests added for no media, existing NACP/localized metadata, preserved game bytes and identities, full verification, repeat/no-op, lost header and re-edit, empty block index. Run the Go tests and optionally set NX_CHECK to the upstream reference reader. No build or tests were run in this change.
+Verification status: synthetic tests added for no media, existing NACP/localized metadata, preserved game bytes and identities, full verification, repeat/no-op, lost header and re-edit, empty block index, ambiguous application rejection, CLI alias, and custom image and TitleDB jobs. Run the Go tests and optionally set NX_CHECK to the upstream reference reader. No build or tests were run in this change.

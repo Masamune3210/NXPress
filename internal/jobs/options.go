@@ -779,9 +779,10 @@ Usage: nxpress [options] file or folder...
   --fix-nup-icon      give each NUP or NX that carries no icon the one of its game in
                       titledb, found by its title ID (the one of the game for an update or
                       a DLC), or the image of --nup-icon, made a JPEG of 256×256: the
-                      metadata of the game is written again after the end of the NUP, the
+                      metadata of the game is written again after the end of the archive, the
                       files and what it carried as they were, checked after
                       For NX, --fix-nx-icon is an alias; the new media and tail are appended
+                      without replacing existing icons or moving game data
   --nup-icon FILE     with --nup or --fix-nup-icon, the image (PNG, JPEG, WEBP or BMP) a NUP
                       without an icon takes, cut square at its middle and made 256×256,
                       instead of the one of titledb. Without it, a dump folder without

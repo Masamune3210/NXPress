@@ -1,11 +1,15 @@
 package jobs
 
 import (
+	"bytes"
+	"context"
+	"image/color"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/DeLFuS77/NXPress/internal/nxpack"
 	"github.com/DeLFuS77/NXPress/internal/testnx"
 )
 
@@ -53,6 +57,62 @@ func TestDetailsOfNx(t *testing.T) {
 		if !strings.Contains(report, want) {
 			t.Errorf("the report lacks %q:\n%s", want, report)
 		}
+	}
+}
+
+// Missing NX icons use the same custom-image and TitleDB workflows as NUP icons.
+func TestFixNxIcon(t *testing.T) {
+	const id = 0x0400000000030000
+	makeNx := func() string {
+		path := filepath.Join(t.TempDir(), "game.nx")
+		if _, err := nxpack.Write(t.Context(), path, []nxpack.Game{{ID: id, Platform: 2, Versions: []nxpack.Snapshot{{Kind: nxpack.Base, Program: id}}}}, nxpack.Options{Workers: 1}, nil); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	var asked uint64
+	useLookup(t, func(ctx context.Context, id uint64) ([]byte, error) {
+		asked = id
+		return pngOf(t, 512, 300, color.White), nil
+	})
+	path := makeNx()
+	o, err := ParseOptions([]string{"--fix-nx-icon", path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := o.Check(); err != nil || o.Action() != "fixicon" {
+		t.Fatalf("CLI alias: %v, %s", err, o.Action())
+	}
+	if failures := RunJobs(t.Context(), o, &recording{}); failures != 0 || asked != id {
+		t.Fatalf("lookup: %d failures, title %016X", failures, asked)
+	}
+	card, err := NxCard(path)
+	if err != nil || len(card.Icon) == 0 {
+		t.Fatalf("no card icon: %v", err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := FixNupIcon(t.Context(), path, Options{}); !IsSkipped(err) {
+		t.Fatalf("existing icon was not skipped: %v", err)
+	}
+	if after, err := os.ReadFile(path); err != nil || !bytes.Equal(got, after) {
+		t.Fatal("existing archive changed")
+	}
+	asked = 0
+	custom := filepath.Join(t.TempDir(), "cover.png")
+	if err := os.WriteFile(custom, pngOf(t, 100, 100, color.Black), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	path = makeNx()
+	note, err := FixNupIcon(t.Context(), path, Options{NupIcon: custom})
+	if err != nil || asked != 0 || !strings.Contains(note, "the image given") {
+		t.Fatalf("custom image: %q, %v, lookup %016X", note, err, asked)
+	}
+	card, err = NxCard(path)
+	if err != nil || len(card.Icon) == 0 {
+		t.Fatalf("no custom card icon: %v", err)
 	}
 }
 
