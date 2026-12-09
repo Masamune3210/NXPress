@@ -254,6 +254,9 @@ func noIconNote(err error) string {
 // FixNupIcon gives a NUP without an icon the one of its game in titledb, or the image given
 // (--nup-icon); a NUP that carries one is skipped.
 func FixNupIcon(ctx context.Context, path string, o Options) (string, error) {
+	if isNx(path) {
+		return fixNxIcon(ctx, path, o)
+	}
 	container, err := nup.Open(path)
 	if err != nil {
 		return "", err

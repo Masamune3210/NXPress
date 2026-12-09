@@ -44,7 +44,7 @@ var Takes = map[string][]string{
 	// the NUP files whose metadata is counted from 0
 	"fixmeta": {".nup"},
 	// the NUP files without an icon
-	"fixicon": {".nup"},
+	"fixicon": {".nup", ".nx"},
 	// the dump folders packed into NUP files
 	"nup": {dumpFolders, ".nx", emulatorSplit},
 	// the dump folders and the NUP files packed into .nx files
@@ -609,6 +609,9 @@ func doJob(ctx context.Context, action string, path string, o Options, threads i
 			return unpackNx(ctx, path, o, out)
 		case "nup":
 			return nupFromNx(ctx, path, o, threads, out)
+		case "fixicon":
+			note, err := FixNupIcon(ctx, path, o)
+			return "", note, err
 		}
 		return "", "", Skipped(NxNotDone)
 	}
