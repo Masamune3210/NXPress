@@ -20,8 +20,11 @@ import (
 // generation mounted and readable while the new tail is written. Like the
 // reference editor, this requires that no other writer edit the archive concurrently.
 func SetMissingIcon(ctx context.Context, path string, icon []byte) (bool, error) {
+	if len(icon) > 32<<20 {
+		return false, errors.New("the .nx icon is too large")
+	}
 	config, err := jpeg.DecodeConfig(bytes.NewReader(icon))
-	if err != nil || config.Width != 256 || config.Height != 256 || len(icon) > 32<<20 {
+	if err != nil || config.Width != 256 || config.Height != 256 {
 		return false, errors.New("an NX icon must be a 256×256 JPEG")
 	}
 	info, err := os.Lstat(path)
@@ -69,8 +72,15 @@ func SetMissingIcon(ctx context.Context, path string, icon []byte) (bool, error)
 			le.Uint64(h[216:]) == before.Generation &&
 			crc32.Checksum(h[:252], castagnoli) == le.Uint32(h[252:]) &&
 			bytes.Equal(pages[at+headerSize:at+slot], make([]byte, slot-headerSize)) {
+			// The discovery reader may reject a same-generation page for reasons
+			// beyond its CRC. Never risk overwriting the actual active slot.
+			if selected >= 0 {
+				if !bytes.Equal(pages[selected:selected+slot], pages[at:at+slot]) {
+					return false, errors.New("the .nx header slots disagree at the selected generation")
+				}
+				continue
+			}
 			selected = at
-			break
 		}
 	}
 	if selected < 0 {
@@ -84,6 +94,14 @@ func SetMissingIcon(ctx context.Context, path string, icon []byte) (bool, error)
 	oldIndex, blocks := le.Uint64(h[88:]), le.Uint64(h[96:])
 	oldIntegrity, integritySize := le.Uint64(h[104:]), le.Uint64(h[112:])
 	physical := uint64(opened.Size())
+	dataOffset, dataSize := le.Uint64(h[56:]), le.Uint64(h[64:])
+	firstTail := oldCat
+	if mediaSize != 0 {
+		firstTail = oldMedia
+	}
+	if (blocks == 0 && (dataOffset != 0 || dataSize != 0)) || (blocks != 0 && (dataOffset != 2*slot || dataSize == 0 || firstTail < dataOffset || dataSize > firstTail-dataOffset)) {
+		return false, errors.New("the .nx data and metadata ranges overlap or are invalid")
+	}
 	inRange := func(at, size uint64) bool {
 		return at >= 2*slot && at <= oldEnd && size <= oldEnd-at
 	}
@@ -158,11 +176,12 @@ func SetMissingIcon(ctx context.Context, path string, icon []byte) (bool, error)
 	}
 	// Hash every retained media payload, including ones the discovery reader does
 	// not expose (history, NPDM, opaque media). Do not allocate the entire media area.
+	buffer := make([]byte, 1<<20)
 	for i := uint32(0); i < count; i++ {
 		row := media[mediaHeader+int(i)*mediaRecord:]
 		at, size := le.Uint64(row[20:]), le.Uint64(row[4:])
 		hash := sha256.New()
-		if err := copyIconRange(ctx, f, oldMedia+at-mediaRecord, start+at, size, hash); err != nil {
+		if err := copyIconRange(ctx, f, oldMedia+at-mediaRecord, start+at, size, hash, buffer); err != nil {
 			return false, err
 		}
 		if !bytes.Equal(hash.Sum(nil), row[28:60]) {
@@ -178,7 +197,7 @@ func SetMissingIcon(ctx context.Context, path string, icon []byte) (bool, error)
 	}
 	// The unchanged remainder of the tail is copied verbatim, not reconstructed.
 	// Its relative alignments and manifest/index hashes are consequently identical.
-	if err := copyIconRange(ctx, f, oldManifest, newManifest, oldEnd-oldManifest, nil); err != nil {
+	if err := copyIconRange(ctx, f, oldManifest, newManifest, oldEnd-oldManifest, nil, buffer); err != nil {
 		return false, err
 	}
 	if err := f.Sync(); err != nil {
@@ -232,7 +251,7 @@ func SetMissingIcon(ctx context.Context, path string, icon []byte) (bool, error)
 	after, err := switchfs.ReadNx(path)
 	if err == nil {
 		got, iconErr := after.Icon()
-		if iconErr != nil || !bytes.Equal(got, icon) || after.Generation != before.Generation+1 {
+		if iconErr != nil || !bytes.Equal(got, icon) || after.Generation != before.Generation+1 || len(after.Applications) != 1 || after.Applications[0].Id != app.Id {
 			err = errors.New("the new .nx icon did not read back")
 		}
 	}
@@ -309,8 +328,7 @@ func iconMediaTable(f *os.File, old, size uint64, icon []byte) ([]byte, uint32, 
 	return media, count, payload, nil
 }
 
-func copyIconRange(ctx context.Context, f *os.File, from, to, size uint64, hash io.Writer) error {
-	buf := make([]byte, 1<<20)
+func copyIconRange(ctx context.Context, f *os.File, from, to, size uint64, hash io.Writer, buf []byte) error {
 	for size != 0 {
 		if err := ctx.Err(); err != nil {
 			return err
