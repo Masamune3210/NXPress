@@ -126,3 +126,27 @@ func TestOtherWorksLeaveNx(t *testing.T) {
 		}
 	}
 }
+
+func TestFixNxIconThroughFileLink(t *testing.T) {
+	const id = 0x0400000000030000
+	dir := t.TempDir()
+	path := filepath.Join(dir, "game.nx")
+	if _, err := nxpack.Write(t.Context(), path, []nxpack.Game{{ID: id, Platform: 2, Versions: []nxpack.Snapshot{{Kind: nxpack.Base, Program: id}}}}, nxpack.Options{Workers: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "linked.nx")
+	if err := os.Symlink(path, link); err != nil {
+		t.Skipf("file links unavailable: %v", err)
+	}
+	cover := filepath.Join(dir, "cover.png")
+	if err := os.WriteFile(cover, pngOf(t, 256, 256, color.Black), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := FixNupIcon(t.Context(), link, Options{NupIcon: cover}); err != nil {
+		t.Fatal(err)
+	}
+	card, err := NxCard(path)
+	if err != nil || len(card.Icon) == 0 {
+		t.Fatalf("target has no icon: %v", err)
+	}
+}

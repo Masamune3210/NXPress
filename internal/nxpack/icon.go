@@ -14,6 +14,27 @@ import (
 	"github.com/dtrunk90/switch-library-manager-web/switchfs"
 )
 
+// CheckIconPath checks the resolved path without reading or modifying archive data.
+// A symbolic link to a single archive is not a split archive.
+func CheckIconPath(path string) error {
+	_, err := iconPathInfo(path)
+	return err
+}
+
+func iconPathInfo(path string) (os.FileInfo, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if info.IsDir() {
+		return nil, errors.New("the .nx path is a directory; join its parts first if it is a split archive")
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("cannot add an icon to this .nx file type (mode %s)", info.Mode())
+	}
+	return info, nil
+}
+
 // SetMissingIcon adds an application display icon to a whole, single-application
 // NX 0.2/0.3 archive. It never changes a native file or an existing media reference.
 // NXFormat's append protocol (SPEC.md, sections 1, 5 and 8) keeps the selected
@@ -27,12 +48,9 @@ func SetMissingIcon(ctx context.Context, path string, icon []byte) (bool, error)
 	if err != nil || config.Width != 256 || config.Height != 256 {
 		return false, errors.New("an NX icon must be a 256×256 JPEG")
 	}
-	info, err := os.Lstat(path)
+	info, err := iconPathInfo(path)
 	if err != nil {
 		return false, err
-	}
-	if !info.Mode().IsRegular() {
-		return false, errors.New("join the parts of the .nx before adding its icon")
 	}
 	f, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
@@ -43,7 +61,7 @@ func SetMissingIcon(ctx context.Context, path string, icon []byte) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	if !os.SameFile(info, opened) || info.Size() != opened.Size() {
+	if !opened.Mode().IsRegular() || !os.SameFile(info, opened) || info.Size() != opened.Size() {
 		return false, errors.New("the .nx changed while it was opened")
 	}
 	before, err := switchfs.ReadNx(path)
