@@ -159,3 +159,50 @@ func TestSetMissingIconNoBlocks(t *testing.T) {
 	}
 	referenceCheck(t, path)
 }
+
+func TestSetMissingIconThroughFileLink(t *testing.T) {
+	const id = 0x0400000000020000
+	dir := t.TempDir()
+	path := filepath.Join(dir, "game.nx")
+	if _, err := Write(t.Context(), path, []Game{{ID: id, Platform: 2, Versions: []Snapshot{{Kind: Base, Program: id}}}}, Options{Workers: 1}, nil); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "linked.nx")
+	if err := os.Symlink(path, link); err != nil {
+		t.Skipf("file links unavailable: %v", err)
+	}
+	icon := testIcon(t)
+	if ok, err := SetMissingIcon(t.Context(), link, icon); err != nil || !ok {
+		t.Fatalf("linked file: %v %v", ok, err)
+	}
+	archive, err := switchfs.ReadNx(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := archive.Icon(); err != nil || !bytes.Equal(got, icon) {
+		t.Fatalf("target icon: %v", err)
+	}
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Fatal("the link was replaced")
+	}
+	if err := switchfs.VerifyNx(t.Context(), path, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSetMissingIconRejectsDirectory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "split.nx")
+	if err := os.Mkdir(path, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := SetMissingIcon(t.Context(), path, testIcon(t)); err == nil || ok {
+		t.Fatalf("directory accepted: %v %v", ok, err)
+	}
+	link := filepath.Join(t.TempDir(), "linked-split.nx")
+	if err := os.Symlink(path, link); err != nil {
+		t.Skipf("file links unavailable: %v", err)
+	}
+	if err := CheckIconPath(link); err == nil {
+		t.Fatal("directory link accepted")
+	}
+}

@@ -3,7 +3,6 @@ package jobs
 import (
 	"context"
 	"errors"
-	"os"
 
 	"github.com/DeLFuS77/NXPress/internal/nxpack"
 	"github.com/dtrunk90/switch-library-manager-web/switchfs"
@@ -12,12 +11,8 @@ import (
 // fixNxIcon shares the image sources and crop/size handling of FixNupIcon.
 // NX display media are separate from the files of a snapshot.
 func fixNxIcon(ctx context.Context, path string, o Options) (string, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
+	if err := nxpack.CheckIconPath(path); err != nil {
 		return "", err
-	}
-	if !info.Mode().IsRegular() {
-		return "", errors.New("join the parts of the .nx before adding its icon")
 	}
 	archive, err := switchfs.ReadNx(path)
 	if err != nil {
