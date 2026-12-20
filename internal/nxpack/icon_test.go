@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"image"
 	"image/jpeg"
+	"math/rand"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
 	"github.com/dtrunk90/switch-library-manager-web/switchfs"
+	"github.com/dtrunk90/switch-library-manager-web/switchfs/nxpack"
 )
 
 func testIcon(t *testing.T) []byte {
@@ -28,8 +31,8 @@ func TestSetMissingIcon(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			const id = 0x0400000000010000
-			base := Snapshot{Kind: Base, Program: id, Files: files(t, map[string][]byte{"romfs/a": noise(300000, 2)})}
-			update := Snapshot{Kind: Update, Program: id, Version: 65536, Files: base.Files}
+			base := nxpack.Snapshot{Kind: nxpack.Base, Program: id, Files: files(t, map[string][]byte{"romfs/a": noise(300000, 2)})}
+			update := nxpack.Snapshot{Kind: nxpack.Update, Program: id, Version: 65536, Files: base.Files}
 			if withMedia {
 				base.Title = "Test Game"
 				base.Nacp = make([]byte, 0x4000)
@@ -37,7 +40,7 @@ func TestSetMissingIcon(t *testing.T) {
 				base.Names = map[string]string{"en-us": "Test Game"}
 			}
 			path := filepath.Join(t.TempDir(), "game.nx")
-			if _, err := Write(t.Context(), path, []Game{{ID: id, Platform: 2, Versions: []Snapshot{base, update}}}, Options{Workers: 1}, nil); err != nil {
+			if _, err := nxpack.Write(t.Context(), path, []nxpack.Game{{ID: id, Platform: 2, Versions: []nxpack.Snapshot{base, update}}}, nxpack.Options{Workers: 1}, nil); err != nil {
 				t.Fatal(err)
 			}
 			old, err := os.ReadFile(path)
@@ -125,13 +128,13 @@ func TestSetMissingIcon(t *testing.T) {
 
 func TestSetMissingIconRejectsAmbiguousApplication(t *testing.T) {
 	const id = 0x0400000000010000
-	for _, games := range [][]Game{
-		{{ID: id, Platform: 2, Versions: []Snapshot{{Kind: Dlc, Addon: id+1}}}},
-		{{ID: id, Platform: 2, Versions: []Snapshot{{Kind: Base, Program: id}}},
-			{ID: id+0x2000, Platform: 2, Versions: []Snapshot{{Kind: Base, Program: id+0x2000}}}},
+	for _, games := range [][]nxpack.Game{
+		{{ID: id, Platform: 2, Versions: []nxpack.Snapshot{{Kind: nxpack.Dlc, Addon: id+1}}}},
+		{{ID: id, Platform: 2, Versions: []nxpack.Snapshot{{Kind: nxpack.Base, Program: id}}},
+			{ID: id+0x2000, Platform: 2, Versions: []nxpack.Snapshot{{Kind: nxpack.Base, Program: id+0x2000}}}},
 	} {
 		path := filepath.Join(t.TempDir(), "game.nx")
-		if _, err := Write(t.Context(), path, games, Options{Workers: 1}, nil); err != nil {
+		if _, err := nxpack.Write(t.Context(), path, games, nxpack.Options{Workers: 1}, nil); err != nil {
 			t.Fatal(err)
 		}
 		before, err := os.ReadFile(path)
@@ -151,7 +154,7 @@ func TestSetMissingIconRejectsAmbiguousApplication(t *testing.T) {
 func TestSetMissingIconNoBlocks(t *testing.T) {
 	const id = 0x0400000000020000
 	path := filepath.Join(t.TempDir(), "empty.nx")
-	if _, err := Write(t.Context(), path, []Game{{ID: id, Platform: 2, Versions: []Snapshot{{Kind: Base, Program: id}}}}, Options{Workers: 1}, nil); err != nil {
+	if _, err := nxpack.Write(t.Context(), path, []nxpack.Game{{ID: id, Platform: 2, Versions: []nxpack.Snapshot{{Kind: nxpack.Base, Program: id}}}}, nxpack.Options{Workers: 1}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := SetMissingIcon(t.Context(), path, testIcon(t)); err != nil || !ok {
@@ -164,7 +167,7 @@ func TestSetMissingIconThroughFileLink(t *testing.T) {
 	const id = 0x0400000000020000
 	dir := t.TempDir()
 	path := filepath.Join(dir, "game.nx")
-	if _, err := Write(t.Context(), path, []Game{{ID: id, Platform: 2, Versions: []Snapshot{{Kind: Base, Program: id}}}}, Options{Workers: 1}, nil); err != nil {
+	if _, err := nxpack.Write(t.Context(), path, []nxpack.Game{{ID: id, Platform: 2, Versions: []nxpack.Snapshot{{Kind: nxpack.Base, Program: id}}}}, nxpack.Options{Workers: 1}, nil); err != nil {
 		t.Fatal(err)
 	}
 	link := filepath.Join(dir, "linked.nx")
@@ -206,3 +209,39 @@ func TestSetMissingIconRejectsDirectory(t *testing.T) {
 		t.Fatal("directory link accepted")
 	}
 }
+
+// files writes the files given in a folder and gives them as the files of a version.
+func files(t *testing.T, contents map[string][]byte) []nxpack.File {
+	t.Helper()
+	dir := t.TempDir()
+	result := []nxpack.nxpack.File{}
+	for path, data := range contents {
+		source := filepath.Join(dir, filepath.FromSlash(path))
+		os.MkdirAll(filepath.Dir(source), 0o755)
+		if err := os.WriteFile(source, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		result = append(result, nxpack.File{Path: path, Source: source, Size: int64(len(data))})
+	}
+	return result
+}
+
+// referenceCheck opens and mounts the .nx at path with the reader of the format that the
+// emulators ship (nx_reader.hpp), built as the program NX_CHECK names; without it, nothing.
+func referenceCheck(t *testing.T, path string) {
+	t.Helper()
+	check := os.Getenv("NX_CHECK")
+	if check == "" {
+		return
+	}
+	if out, err := exec.Command(check, path).CombinedOutput(); err != nil {
+		t.Errorf("the reference reader refuses %s: %s", filepath.Base(path), out)
+	}
+}
+
+func noise(n int, seed int64) []byte {
+	data := make([]byte, n)
+	rand.New(rand.NewSource(seed)).Read(data)
+	return data
+}
+

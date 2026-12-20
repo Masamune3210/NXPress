@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"hash/crc32"
@@ -13,6 +14,26 @@ import (
 
 	"github.com/dtrunk90/switch-library-manager-web/switchfs"
 )
+
+// NX 0.2/0.3 on-disk layout used by the append-only editor.
+// The shared packer keeps these format constants private.
+const (
+	slot          = 4096
+	headerSize    = 256
+	catalogHeader = 128
+	appSize       = 80
+	mediaHeader   = 32
+	mediaRecord   = 64
+	blockSize     = 24
+	absent        = 0xffffffff
+)
+
+var le = binary.LittleEndian
+var castagnoli = crc32.MakeTable(crc32.Castagnoli)
+
+func align(n, to uint64) uint64 {
+	return (n + to - 1) / to * to
+}
 
 // CheckIconPath checks the resolved path without reading or modifying archive data.
 // A symbolic link to a single archive is not a split archive.

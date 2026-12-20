@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/DeLFuS77/NXPress/internal/nxpack"
+	"github.com/dtrunk90/switch-library-manager-web/switchfs/nxpack"
 	"github.com/DeLFuS77/NXPress/internal/testnx"
 )
 
