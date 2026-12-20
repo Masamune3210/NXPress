@@ -44,12 +44,12 @@ try {
 
     Invoke-Go run github.com/tc-hib/go-winres@v0.3.3 make --in build/winres-unofficial/winres.json --arch amd64 --file-version 0.0.0.0 --product-version $version
     if ($Test) {
-        Invoke-Go vet -tags desktop,production ./...
-        Invoke-Go test -tags desktop,production ./...
+        Invoke-Go vet -tags 'desktop,production' ./...
+        Invoke-Go test -tags 'desktop,production' ./...
     }
     $target = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $target) | Out-Null
-    Invoke-Go build -tags desktop,production -trimpath -ldflags "-s -w -X main.version=$version" -o $target .
+    Invoke-Go build -tags 'desktop,production' -trimpath -ldflags "-s -w -X main.version=$version" -o $target .
     Write-Host "Built: $target"
 }
 finally {
