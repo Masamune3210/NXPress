@@ -214,7 +214,7 @@ func TestSetMissingIconRejectsDirectory(t *testing.T) {
 func files(t *testing.T, contents map[string][]byte) []nxpack.File {
 	t.Helper()
 	dir := t.TempDir()
-	result := []nxpack.nxpack.File{}
+	result := []nxpack.File{}
 	for path, data := range contents {
 		source := filepath.Join(dir, filepath.FromSlash(path))
 		os.MkdirAll(filepath.Dir(source), 0o755)
